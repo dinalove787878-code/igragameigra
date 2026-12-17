@@ -29,7 +29,7 @@ function updateHud(){}
 function key(e,down){if(down&&!started&&(e.key==='Enter'||e.key===' '||e.code==='Space')){started=true;audioReady();e.preventDefault();return;}if(!started)return;if(['ArrowLeft','ArrowRight','ArrowUp',' ','KeyA','KeyD','KeyW'].includes(e.key)||e.code==='Space')e.preventDefault();keys[e.key]=down;keys[e.code]=down;if(down&&(e.key===' '||e.code==='Space'||e.key==='ArrowUp'||e.key==='w'||e.key==='W'||e.code==='KeyW'))jump()}
 window.addEventListener('keydown',e=>key(e,true));window.addEventListener('keyup',e=>key(e,false));
 function jump(){if(!ended&&player.on){player.vy=-14.65;player.on=false}}
-c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(ended){if(x>370&&x<590&&y>315&&y<395)reset();return;}if(!started){if(x>370&&x<590&&y>225&&y<315){started=true;audioReady()}return;}if(x<W*.38){keys.touchL=true}else if(x>W*.62){keys.touchR=true}else jump()});c.addEventListener('pointerdown',e=>{try{c.setPointerCapture(e.pointerId)}catch(_){}});c.addEventListener('pointerup',()=>{keys.touchL=keys.touchR=false});c.addEventListener('pointercancel',()=>{keys.touchL=keys.touchR=false});c.addEventListener('lostpointercapture',()=>{keys.touchL=keys.touchR=false});c.addEventListener('pointerleave',()=>{keys.touchL=keys.touchR=false});
+c.addEventListener('pointerdown',e=>{const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;if(ended){if(x>370&&x<590&&y>315&&y<395)reset();return;}if(!started){if(x>370&&x<590&&y>225&&y<315){started=true;audioReady()}return;}keys.touchL=keys.touchR=false;jump()});c.addEventListener('pointerdown',e=>{try{c.setPointerCapture(e.pointerId)}catch(_){}});c.addEventListener('pointerup',()=>{keys.touchL=keys.touchR=false});c.addEventListener('pointercancel',()=>{keys.touchL=keys.touchR=false});c.addEventListener('lostpointercapture',()=>{keys.touchL=keys.touchR=false});c.addEventListener('pointerleave',()=>{keys.touchL=keys.touchR=false});
 function rect(x,y,w,h,color){ctx.fillStyle=color;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
 function drawBg(){let g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#3193f7');g.addColorStop(1,'#b7e8ff');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);for(const x0 of clouds){let x=x0-cam*.25;while(x<-150)x+=2700;ctx.fillStyle='#fff';ctx.beginPath();ctx.arc(x,110,24,0,7);ctx.arc(x+26,98,32,0,7);ctx.arc(x+57,112,23,0,7);ctx.fill()}for(let i=0;i<8;i++){let x=(i*330-cam*.42)%(W+380)-100;ctx.fillStyle='#65c66b';ctx.beginPath();ctx.ellipse(x,ground+4,130,95,0,Math.PI,0);ctx.fill();ctx.fillStyle='#318d58';ctx.fillRect(x-12,ground-45,9,20);ctx.fillRect(x+20,ground-45,9,20)}}
 function drawWorld(){// Бесконечная земля и повторяющиеся декорации
@@ -285,8 +285,8 @@ let last=0;function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;update(
     label("Собери 100 петард. Не дай рыжему тебя догнать.",W/2,237,17,"#d8e7f6",500);
     // Button geometry intentionally matches the pointer hit area below.
     ctx.save();const pulse=1+Math.sin(clock*3)*.018;ctx.translate(W/2,294);ctx.scale(pulse,pulse);const g=ctx.createLinearGradient(0,-34,0,34);g.addColorStop(0,"#ffe79c");g.addColorStop(1,"#ed9e24");ctx.shadowColor="#ffb52e";ctx.shadowBlur=24;ctx.fillStyle=g;ctx.strokeStyle="#fff4ca";ctx.lineWidth=2;rounded(-112,-34,224,68,17);ctx.fill();ctx.stroke();ctx.shadowBlur=0;label("НАЧАТЬ ИГРУ",0,1,25,"#34200b",900);ctx.restore();
-    label("ПРЫЖОК — ПРОБЕЛ / ↑ / КАСАНИЕ",W/2,374,13,"#c1d2e5",700);
-    label("ДВИЖЕНИЕ — A / D ИЛИ КРАЯ ЭКРАНА",W/2,402,12,"#91a9c4",600);
+    label("ПРЫЖОК — КАСАНИЕ ЛЮБОЙ ОБЛАСТИ ЭКРАНА",W/2,374,13,"#c1d2e5",700);
+    label("ДВИЖЕНИЕ — АВТОМАТИЧЕСКОЕ",W/2,402,12,"#91a9c4",600);
   }
   function drawCanvasHud(){
     ctx.save();ctx.font="750 16px system-ui";ctx.textBaseline="middle";
@@ -333,15 +333,6 @@ let last=0;function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;update(
     ctx.save();for(const p of dust){p.y-=p.s;if(p.y<70)p.y=H-8;ctx.globalAlpha=p.a;ctx.fillStyle="#fff5d9";ctx.beginPath();ctx.arc((p.x+Math.sin(clock*.7+p.y*.02)*8)%W,p.y,p.r,0,Math.PI*2);ctx.fill();}
     for(const p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x-cam,p.y,p.size,0,Math.PI*2);ctx.fill();}
     ctx.restore();
-    if(started&&!ended&&!finale){
-      // Mobile touch affordances are subtle and live in the same zones as the controls.
-      ctx.save();ctx.globalAlpha=.34;
-      for(const [x,t] of [[66,"‹"],[W-66,"›"],[W/2,"↑"]]){
-        ctx.fillStyle="#071a2d";ctx.strokeStyle="#ffffff99";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,H-58,t==="↑"?31:27,0,Math.PI*2);ctx.fill();ctx.stroke();
-        ctx.fillStyle="#fff";ctx.font="800 30px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(t,x,H-59);
-      }
-      ctx.restore();
-    }
   };
   // Warmer, layered arcade sound; short envelopes avoid clicks and excessive volume.
   const oldJump=jump,oldCoin=coinSound,oldHurt=hurtSound,oldStomp=stompSound;
