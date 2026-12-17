@@ -1,6 +1,6 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover"><title>Где моя петарда?</title><style>
-*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}body{background:#101827;color:#fff;font-family:system-ui,Segoe UI,Arial,sans-serif;display:grid;place-items:center;min-height:100vh;min-height:100dvh;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.wrap{width:min(100vw,177.7778dvh,1100px);max-height:100dvh;padding:0;display:flex;align-items:center;justify-content:center}canvas{display:block;width:100%;height:auto;max-height:100dvh;aspect-ratio:16/9;border:0;border-radius:0;background:#59b5ff;image-rendering:pixelated;box-shadow:0 14px 50px #0008;touch-action:none;user-select:none;-webkit-user-select:none}
-</style></head><body><div class="wrap"><canvas id="game" width="960" height="540"></canvas></div><script>
+*{box-sizing:border-box}html,body{width:100%;height:100%;margin:0;overflow:hidden;overscroll-behavior:none}body{background:radial-gradient(ellipse at 50% 35%,#1b3550 0%,#101827 68%);color:#fff;font-family:system-ui,Segoe UI,Arial,sans-serif;display:grid;place-items:center;min-height:100vh;min-height:100dvh;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.wrap{width:min(100vw,177.7778dvh,1100px);max-height:100dvh;padding:0;display:flex;align-items:center;justify-content:center}canvas{display:block;width:100%;height:auto;max-height:100dvh;aspect-ratio:16/9;border:1px solid #ffffff20;border-radius:16px;background:#59b5ff;image-rendering:auto;box-shadow:0 18px 70px #0009;touch-action:none;user-select:none;-webkit-user-select:none}
+@media(max-width:600px){canvas{border-radius:0;border-left:0;border-right:0;box-shadow:none}}\n</style></head><body><div class="wrap"><canvas id="game" width="960" height="540"></canvas></div><script>
 const c=document.getElementById('game'),ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 // Встроенные оригинальные 8-битные звуки (не нужны внешние аудиофайлы).
 let audioCtx=null, masterGain=null, soundEnabled=true, musicTimer=null, musicStep=0;
@@ -308,7 +308,7 @@ let last=0;function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;update(
   // Add immediate feedback without changing collision or progression rules.
   update=function(dt){
     originalUpdate(dt);
-    if(score>lastScore){const x=player.x-cam+player.w/2,y=player.y+player.h*.35;for(let i=0;i<18;i++){const a=i/18*Math.PI*2,v=1.4+(i%4)*.8;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.2,life:.55,max:.55,size:2+i%3,color:i%3===0?"#fff4bd":i%3===1?"#ffcb55":"#ff704e"});}lastScore=score;}
+    if(score>lastScore){const x=player.x+player.w/2,y=player.y+player.h*.35;for(let i=0;i<18;i++){const a=i/18*Math.PI*2,v=1.4+(i%4)*.8;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.2,life:.55,max:.55,size:2+i%3,color:i%3===0?"#fff4bd":i%3===1?"#ffcb55":"#ff704e"});}lastScore=score;}
     if(stumbles>lastStumbles){shake=11;lastStumbles=stumbles;}
     for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.07;p.life-=dt;if(p.life<=0)particles.splice(i,1);}
     shake=Math.max(0,shake-dt*35);
