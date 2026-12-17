@@ -297,6 +297,10 @@ let last=0;function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;update(
     const g=ctx.createLinearGradient(0,H/2+68,0,H/2+128);g.addColorStop(0,"#ffe79c");g.addColorStop(1,"#ed9e24");
     ctx.save();ctx.fillStyle=g;ctx.strokeStyle="#fff4ca";ctx.lineWidth=2;rounded(W/2-120,H/2+76,240,58,15);ctx.fill();ctx.stroke();label("ИГРАТЬ СНОВА",W/2,H/2+105,22,"#34200b",900);ctx.restore();
   }
+  // Publish the renderer overrides so the original game loop uses the upgraded versions.
+  window.drawBg=drawBg;window.drawWorld=drawWorld;window.drawObstacles=drawObstacles;
+  window.drawFirecrackers=drawFirecrackers;window.drawPlayer=drawPlayer;window.drawChaser=drawChaser;
+  window.drawStartScreen=drawStartScreen;window.drawCanvasHud=drawCanvasHud;window.drawRestartButton=drawRestartButton;
   // Capture start/restart taps before the legacy handler so the visible button is the real button.
   c.addEventListener("pointerdown",e=>{
     if(!started){const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
