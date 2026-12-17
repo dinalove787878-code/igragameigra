@@ -80,7 +80,7 @@ function drawChaser(){
   ctx.fillText(phrase,bx+bw/2,by+bh/2+1,bw-16);ctx.textAlign='left';ctx.textBaseline='alphabetic';
 }
 function drawPlayer(){let x=player.x-cam;if(heroImg.complete&&heroImg.naturalWidth){ctx.save();if(player.face<0){ctx.translate(x+player.w,0);ctx.scale(-1,1);ctx.drawImage(heroImg,0,player.y,player.w,player.h)}else ctx.drawImage(heroImg,x,player.y,player.w,player.h);ctx.restore()}else{rect(x+22,player.y,42,40,'#c98b65');rect(x+10,player.y+38,62,58,'#171923');rect(x+6,player.y+88,26,20,'#eee');rect(x+52,player.y+88,26,20,'#eee')}}
-function update(dt){if(!started||ended)return;elapsed+=dt;
+function update(dt){if(level===3&&window.__bossActive){window.__bossUpdate(dt);return;}if(!started||ended)return;elapsed+=dt;
  if(finale){finaleTime+=dt;player.vy+=.55;player.y+=player.vy;if(finaleTime>1.8){player.y=ground-70;player.vy=0;player.on=true}if(finaleTime>8.5)ended=true;return;}
 let left=keys.ArrowLeft||keys.a||keys.A||keys.KeyA||keys.touchL,right=keys.ArrowRight||keys.d||keys.D||keys.KeyD||keys.touchR;
 player.vx=(right?5.4:2.9)-(left?4.0:0);if(stumblePause>0){stumblePause-=dt;player.vx=Math.min(player.vx,1.0)}if(player.vx)player.face=player.vx>0?1:-1;player.x+=player.vx;player.x=Math.max(0,player.x);player.vy+=.55;player.y+=player.vy;if(player.y+player.h>=ground){player.y=ground-player.h;player.vy=0;player.on=true}
@@ -177,7 +177,7 @@ function drawRestartButton(){
   ctx.fillStyle='#342300';ctx.textAlign='center';ctx.textBaseline='middle';ctx.font='bold 30px system-ui';ctx.fillText('ЗАНОВО',W/2,H/2+140);ctx.textAlign='left';ctx.textBaseline='alphabetic';
 }
 function drawStartScreen(){drawBg();drawWorld();drawPlayer();ctx.fillStyle='#07142699';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 42px system-ui';ctx.fillText('ГДЕ МОЯ ПЕТАРДА?',W/2,175);ctx.fillStyle='#ffcc35';ctx.strokeStyle='#633f09';ctx.lineWidth=5;ctx.beginPath();ctx.roundRect(W/2-105,H/2-38,210,76,16);ctx.fill();ctx.stroke();ctx.fillStyle='#342300';ctx.font='bold 34px system-ui';ctx.fillText('СТАРТ',W/2,H/2+12);ctx.textAlign='left';}
-function draw(){if(!started){drawStartScreen();return;}if(finale){drawFinale();if(ended){ctx.fillStyle='#07142688';ctx.fillRect(0,0,W,H);drawRestartButton()}drawCanvasHud();return;}drawBg();drawWorld();drawObstacles();drawFirecrackers();drawChaser();if(!(invuln>0&&Math.floor(elapsed*12)%2===0))drawPlayer();if(ended){ctx.fillStyle='#081426dd';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 48px system-ui';ctx.fillText('ИГРА ОКОНЧЕНА',W/2,H/2-38);ctx.font='bold 25px system-ui';ctx.fillStyle='#fff';ctx.fillText('Трижды споткнулся — рыжий догнал!',W/2,H/2+8);ctx.font='bold 20px system-ui';ctx.fillStyle='#ffe36b';ctx.fillText('Петарды: '+score+'/100   ·   Препятствия: '+stumbles+'/3',W/2,H/2+48);ctx.textAlign='left';drawRestartButton()}drawCanvasHud()}
+function draw(){if(level===3&&window.__bossActive){window.__bossDraw();return;}if(!started){drawStartScreen();return;}if(finale){drawFinale();if(ended){ctx.fillStyle='#07142688';ctx.fillRect(0,0,W,H);drawRestartButton()}drawCanvasHud();return;}drawBg();drawWorld();drawObstacles();drawFirecrackers();drawChaser();if(!(invuln>0&&Math.floor(elapsed*12)%2===0))drawPlayer();if(ended){ctx.fillStyle='#081426dd';ctx.fillRect(0,0,W,H);ctx.textAlign='center';ctx.fillStyle='#fff';ctx.font='bold 48px system-ui';ctx.fillText('ИГРА ОКОНЧЕНА',W/2,H/2-38);ctx.font='bold 25px system-ui';ctx.fillStyle='#fff';ctx.fillText('Трижды споткнулся — рыжий догнал!',W/2,H/2+8);ctx.font='bold 20px system-ui';ctx.fillStyle='#ffe36b';ctx.fillText('Петарды: '+score+'/100   ·   Препятствия: '+stumbles+'/3',W/2,H/2+48);ctx.textAlign='left';drawRestartButton()}drawCanvasHud()}
 let last=0;function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;update(dt);draw();requestAnimationFrame(loop)}reset();requestAnimationFrame(loop);
 
 </script>
@@ -472,35 +472,95 @@ let last=0;function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;update(
 </script>
 
 <script>
-// STUDIO_BOSS_LEVEL — Level 3: the Firecracker King boss encounter.
+// STUDIO_BOSS_LEVEL_V2 — boss fight is integrated into the game's actual update/draw loop.
 (() => {
-  let boss=null,bossTime=0,bossShake=0,bossFlash=0,bossDefeated=false,bossParticles=[],bossLastHit=0;
-  window.startBossFight=function(){boss={x:player.x+260,hp:3,maxHp:3,attackTimer:1.4,wave:null,open:0,stun:0,hitFlash:0};bossTime=0;bossShake=0;bossFlash=0;bossDefeated=false;bossParticles=[];bossLastHit=0;score=0;stumbles=0;cam=0;player.x=500;player.y=ground-player.h;player.vy=0;player.on=true;chaserGap=430;chaserX=player.x-chaserGap;firecrackers=[];obstacles=[];level=3;ended=false;finale=false;levelTransition=false;};
-  const normalUpdate=window.update;
-  window.update=function(dt){
-    if(level!==3||!boss)return normalUpdate(dt);
-    if(finale){normalUpdate(dt);return;}if(ended)return;
-    bossTime+=dt;elapsed+=dt;player.vx=2.2;player.x+=player.vx;player.vy+=.55;player.y+=player.vy;if(player.y+player.h>=ground){player.y=ground-player.h;player.vy=0;player.on=true;}cam=Math.max(0,player.x-500);
-    if(boss.stun>0)boss.stun=Math.max(0,boss.stun-dt);if(boss.hitFlash>0)boss.hitFlash=Math.max(0,boss.hitFlash-dt);if(boss.open>0)boss.open=Math.max(0,boss.open-dt);
-    if(!boss.stun){boss.attackTimer-=dt;if(boss.attackTimer<=0&&!boss.wave){boss.open=1.35;boss.attackTimer=3.4;boss.wave={x:boss.x-55,speed:420};}}
-    if(boss.wave){boss.wave.x-=boss.wave.speed*dt;const px=player.x+player.w*.5;if(Math.abs(boss.wave.x-px)<22&&player.on){stumbles++;hurtSound();bossFlash=.22;bossShake=12;boss.wave=null;player.vy=-9.5;player.on=false;if(stumbles>=3)ended=true;}else if(boss.wave.x<player.x-100)boss.wave=null;}
-    const inLane=Math.abs((player.x+player.w*.5)-boss.x)<92,crossing=player.vy>0&&player.y+player.h>=ground-218&&player.y+player.h<=ground-165;
-    if(boss.open>0&&boss.stun<=0&&inLane&&crossing&&bossLastHit<bossTime-.7){boss.hp--;boss.stun=1.05;boss.hitFlash=.55;bossLastHit=bossTime;player.vy=-12.2;player.on=false;stompSound();bossShake=22;for(let i=0;i<30;i++){const a=i/30*Math.PI*2,v=2+(i%5)*.8;bossParticles.push({x:boss.x,y:ground-205,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1,life:.8,max:.8});}if(boss.hp<=0){bossDefeated=true;boss.stun=2.2;}}
-    for(let i=bossParticles.length-1;i>=0;i--){const p=bossParticles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.09;p.life-=dt;if(p.life<=0)bossParticles.splice(i,1);}bossShake=Math.max(0,bossShake-dt*35);bossFlash=Math.max(0,bossFlash-dt);
-    if(bossDefeated&&boss.stun<=0){boss=null;finale=true;finaleTime=0;player.vy=-14.5;player.on=false;}
+  let boss=null, fightTime=0, shake=0, flash=0, particles=[], hitCooldown=0;
+  window.__bossActive=false;
+  window.startBossFight=function(){
+    boss={x:620,hp:3,maxHp:3,attackTimer:1.6,open:0,stun:0,wave:null,defeated:false,defeatTimer:0};
+    fightTime=0;shake=0;flash=0;particles=[];hitCooldown=0;
+    window.__bossActive=true;
+    score=0;stumbles=0;cam=0;player.x=500;player.y=ground-player.h;player.vx=0;player.vy=0;player.on=true;player.face=1;
+    chaserGap=0;chaserX=player.x-300;firecrackers=[];obstacles=[];ended=false;finale=false;finaleTime=0;levelTransition=false;
   };
-  function drawBossArena(){
-    const g=ctx.createLinearGradient(0,0,0,H);g.addColorStop(0,'#090d24');g.addColorStop(.62,'#202447');g.addColorStop(1,'#4c2945');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
-    for(let i=0;i<13;i++){const x=i*79-((cam*.12)%79),h=75+(i*47)%125;ctx.fillStyle=i%2?'#111a34':'#18203c';ctx.fillRect(x,ground-h,58,h);for(let wy=ground-h+16;wy<ground-12;wy+=23)for(let wx=x+10;wx<x+50;wx+=19){ctx.fillStyle=(i+wy+wx)%3?'#ffb65b88':'#8ac9e855';ctx.fillRect(wx,wy,6,9);}}
-    const floor=ctx.createLinearGradient(0,ground,0,H);floor.addColorStop(0,'#55405b');floor.addColorStop(1,'#17182f');ctx.fillStyle=floor;ctx.fillRect(0,ground,W,H-ground);ctx.fillStyle='#e47b54';ctx.fillRect(0,ground,W,5);
-    const bx=boss.x-cam,by=ground-235,pulse=.5+.5*Math.sin(bossTime*5),aura=ctx.createRadialGradient(bx,ground-120,8,bx,ground-120,185);aura.addColorStop(0,boss.open>0?'#ffe38b66':'#f14b5b55');aura.addColorStop(1,'#f14b5b00');ctx.fillStyle=aura;ctx.fillRect(bx-190,ground-310,380,330);
-    ctx.save();ctx.translate(bx,by);if(boss.stun>0)ctx.rotate(Math.sin(bossTime*38)*.07);ctx.fillStyle='#252a42';ctx.strokeStyle='#aab3ca';ctx.lineWidth=4;ctx.beginPath();ctx.roundRect(-77,145,52,85,12);ctx.roundRect(25,145,52,85,12);ctx.fill();ctx.stroke();ctx.fillStyle='#b34b40';ctx.beginPath();ctx.roundRect(-90,208,78,25,9);ctx.roundRect(12,208,78,25,9);ctx.fill();ctx.stroke();const body=ctx.createLinearGradient(-90,30,90,150);body.addColorStop(0,'#e2b66b');body.addColorStop(.35,'#75546a');body.addColorStop(1,'#282c49');ctx.fillStyle=body;ctx.beginPath();ctx.roundRect(-105,34,210,130,28);ctx.fill();ctx.stroke();ctx.fillStyle='#b84c46';ctx.beginPath();ctx.moveTo(-104,55);ctx.lineTo(-145,88);ctx.lineTo(-126,133);ctx.lineTo(-87,118);ctx.closePath();ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(104,55);ctx.lineTo(145,88);ctx.lineTo(126,133);ctx.lineTo(87,118);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#c9d1dc';ctx.beginPath();ctx.roundRect(-66,-36,132,83,20);ctx.fill();ctx.stroke();ctx.fillStyle='#7d3442';ctx.beginPath();ctx.moveTo(-62,-35);ctx.lineTo(-48,-72);ctx.lineTo(-20,-48);ctx.lineTo(0,-83);ctx.lineTo(20,-48);ctx.lineTo(48,-72);ctx.lineTo(62,-35);ctx.closePath();ctx.fill();ctx.stroke();ctx.fillStyle='#1a2038';ctx.beginPath();ctx.roundRect(-49,-9,98,32,10);ctx.fill();ctx.fillStyle=boss.open>0?'#fff1a3':'#ff4c54';ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=18+pulse*8;ctx.beginPath();ctx.ellipse(0,7,34,9,0,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.fillStyle=boss.open>0?'#fff1a8':'#ff6c43';ctx.shadowColor='#ff764d';ctx.shadowBlur=boss.open>0?28:10;ctx.beginPath();ctx.arc(0,98,25,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle='#fff0c4';ctx.lineWidth=3;ctx.beginPath();ctx.arc(0,98,15+pulse*3,0,Math.PI*2);ctx.stroke();ctx.restore();
-    if(boss.wave){const wx=boss.wave.x-cam;ctx.save();ctx.shadowColor='#ff6b42';ctx.shadowBlur=24;ctx.fillStyle='#ff9c50';ctx.beginPath();ctx.ellipse(wx,ground-12,35,14,0,0,Math.PI*2);ctx.fill();ctx.strokeStyle='#fff1a1';ctx.lineWidth=3;ctx.stroke();ctx.restore();}
-    const px=player.x-cam;if(heroImg.complete&&heroImg.naturalWidth)ctx.drawImage(heroImg,px,player.y,player.w,player.h);else{ctx.fillStyle='#c98b65';ctx.fillRect(px+22,player.y,42,40);ctx.fillStyle='#171923';ctx.fillRect(px+10,player.y+38,62,58);}
-    for(const p of bossParticles){ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle='#ffe6a0';ctx.beginPath();ctx.arc(p.x-cam,p.y,3,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
-    ctx.fillStyle='#070d20cc';ctx.beginPath();ctx.roundRect(W/2-220,16,440,62,15);ctx.fill();ctx.strokeStyle='#ffffff55';ctx.stroke();ctx.fillStyle='#fff';ctx.font='900 17px system-ui';ctx.textAlign='center';ctx.fillText('ПЕТАРДНЫЙ КОРОЛЬ',W/2,38);ctx.fillStyle='#3c2537';ctx.beginPath();ctx.roundRect(W/2-180,49,360,14,7);ctx.fill();for(let i=0;i<boss.maxHp;i++){ctx.fillStyle=i<boss.hp?'#ff665c':'#5b5362';ctx.beginPath();ctx.roundRect(W/2-174+i*118,52,108,8,4);ctx.fill();}ctx.textAlign='left';ctx.font='800 14px system-ui';ctx.fillStyle='#ffe1a3';ctx.fillText(boss.open>0?'БОСС ОТКРЫТ — ПРЫГАЙ НА ГОЛОВУ!':'ПЕРЕПРЫГИВАЙ ОГНЕННЫЕ ВОЛНЫ',24,H-26);if(bossFlash>0){ctx.fillStyle='rgba(255,110,70,'+(bossFlash*.35)+')';ctx.fillRect(0,0,W,H);}if(ended){ctx.fillStyle='rgba(4,8,22,.82)';ctx.fillRect(0,0,W,H);ctx.fillStyle='#fff';ctx.textAlign='center';ctx.font='900 38px system-ui';ctx.fillText('БОСС ПОБЕДИЛ ТЕБЯ',W/2,210);ctx.fillStyle='#ffcf83';ctx.font='700 19px system-ui';ctx.fillText('Попробуй ещё раз — прыгай через огненные волны',W/2,250);ctx.fillStyle='#f4b83f';ctx.strokeStyle='#fff0bf';ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(W/2-120,H/2+76,240,58,15);ctx.fill();ctx.stroke();ctx.fillStyle='#34200b';ctx.font='900 21px system-ui';ctx.fillText('ЗАНОВО',W/2,H/2+105);}
-  }
-  const oldDraw=window.draw;window.draw=function(){if(level!==3||!boss){oldDraw();return;}const sx=bossShake?(Math.random()-.5)*bossShake:0,sy=bossShake?(Math.random()-.5)*bossShake*.5:0;ctx.save();ctx.translate(sx,sy);drawBossArena();ctx.restore();};
+  window.__bossUpdate=function(dt){
+    if(!boss)return;
+    fightTime+=dt;elapsed+=dt;
+    if(boss.defeated){
+      boss.defeatTimer-=dt;
+      if(boss.defeatTimer<=0){window.__bossActive=false;boss=null;finale=true;finaleTime=0;player.vy=-14.5;player.on=false;}
+      return;
+    }
+    if(ended)return;
+    // Lock the arena: the player no longer runs off-screen or past the boss.
+    player.x=500;player.vx=0;cam=0;
+    player.vy+=.55;player.y+=player.vy;
+    if(player.y+player.h>=ground){player.y=ground-player.h;player.vy=0;player.on=true;}
+    if(boss.stun>0)boss.stun=Math.max(0,boss.stun-dt);
+    if(boss.open>0)boss.open=Math.max(0,boss.open-dt);
+    if(hitCooldown>0)hitCooldown-=dt;
+    if(!boss.stun){
+      boss.attackTimer-=dt;
+      if(boss.attackTimer<=0&&!boss.wave){
+        boss.open=1.55;
+        boss.attackTimer=3.25;
+        boss.wave={x:boss.x+105,speed:460};
+      }
+    }
+    if(boss.wave){
+      boss.wave.x-=boss.wave.speed*dt;
+      const playerCenter=player.x+player.w*.5;
+      if(Math.abs(boss.wave.x-playerCenter)<29&&player.on){
+        boss.wave=null;stumbles++;hurtSound();flash=.24;shake=13;player.vy=-7.8;player.on=false;
+        if(stumbles>=3)ended=true;
+      }else if(boss.wave.x<player.x-90)boss.wave=null;
+    }
+    // Jump into the boss while its furnace core is exposed. Three clean hits win.
+    const aligned=Math.abs((player.x+player.w*.5)-boss.x)<115;
+    const descending=player.vy>0&&player.y+player.h>=ground-225&&player.y+player.h<=ground-155;
+    if(boss.open>0&&boss.stun<=0&&aligned&&descending&&hitCooldown<=0){
+      boss.hp--;boss.stun=1.05;boss.open=0;hitCooldown=.8;shake=24;flash=.35;stompSound();
+      player.vy=-11.8;player.on=false;
+      for(let i=0;i<34;i++){const a=i/34*Math.PI*2,v=2+(i%6)*.7;particles.push({x:boss.x,y:ground-190,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.5,life:.9,max:.9});}
+      if(boss.hp<=0){boss.defeated=true;boss.defeatTimer=2.1;boss.wave=null;boss.stun=0;}
+    }
+    for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.1;p.life-=dt;if(p.life<=0)particles.splice(i,1);}
+    shake=Math.max(0,shake-dt*42);flash=Math.max(0,flash-dt);
+  };
+  window.__bossDraw=function(){
+    const sx=shake?(Math.random()-.5)*shake:0,sy=shake?(Math.random()-.5)*shake*.45:0;
+    ctx.save();ctx.translate(sx,sy);
+    const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#080f2b");bg.addColorStop(.58,"#202a50");bg.addColorStop(1,"#492e4b");ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);
+    // Moonlit ruined city, furnace glow and arena floor.
+    for(let i=0;i<14;i++){const x=i*76-(cam*.1%76),h=75+(i*43)%135;ctx.fillStyle=i%2?"#101c38":"#192541";ctx.fillRect(x,ground-h,58,h);for(let y=ground-h+15;y<ground-12;y+=22)for(let xx=x+10;xx<x+50;xx+=18){ctx.fillStyle=(i+Math.floor(y/22))%2?"#ffc36b88":"#84bde866";ctx.fillRect(xx,y,6,9);}}
+    const floor=ctx.createLinearGradient(0,ground,0,H);floor.addColorStop(0,"#55415e");floor.addColorStop(1,"#171a34");ctx.fillStyle=floor;ctx.fillRect(0,ground,W,H-ground);ctx.fillStyle="#e88762";ctx.fillRect(0,ground,W,5);
+    const pulse=.5+.5*Math.sin(fightTime*5),bx=boss.x;
+    const aura=ctx.createRadialGradient(bx,ground-125,5,bx,ground-125,190);aura.addColorStop(0,boss.open>0?"#ffe68a88":"#ff4c5966");aura.addColorStop(1,"#ff4c5900");ctx.fillStyle=aura;ctx.fillRect(bx-200,ground-330,400,350);
+    ctx.save();ctx.translate(bx,ground-235);if(boss.stun>0||boss.defeated)ctx.rotate(Math.sin(fightTime*38)*.06);
+    // Legs and heavy boots.
+    ctx.fillStyle="#252a42";ctx.strokeStyle="#bdc6d9";ctx.lineWidth=4;ctx.beginPath();ctx.roundRect(-78,145,54,86,12);ctx.roundRect(24,145,54,86,12);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#a94446";ctx.beginPath();ctx.roundRect(-92,208,82,26,9);ctx.roundRect(10,208,82,26,9);ctx.fill();ctx.stroke();
+    // Massive armored body and shoulder plates.
+    const armor=ctx.createLinearGradient(-100,25,100,170);armor.addColorStop(0,"#e4bd7a");armor.addColorStop(.4,"#806078");armor.addColorStop(1,"#292e4b");ctx.fillStyle=armor;ctx.beginPath();ctx.roundRect(-106,35,212,132,27);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#b74e4a";ctx.beginPath();ctx.moveTo(-104,55);ctx.lineTo(-148,91);ctx.lineTo(-128,137);ctx.lineTo(-86,118);ctx.closePath();ctx.fill();ctx.stroke();ctx.beginPath();ctx.moveTo(104,55);ctx.lineTo(148,91);ctx.lineTo(128,137);ctx.lineTo(86,118);ctx.closePath();ctx.fill();ctx.stroke();
+    // Crowned metal head, glowing eyes and exposed furnace.
+    ctx.fillStyle="#cbd3df";ctx.beginPath();ctx.roundRect(-67,-38,134,86,19);ctx.fill();ctx.stroke();
+    ctx.fillStyle="#7d3547";ctx.beginPath();ctx.moveTo(-64,-37);ctx.lineTo(-49,-76);ctx.lineTo(-20,-49);ctx.lineTo(0,-88);ctx.lineTo(20,-49);ctx.lineTo(49,-76);ctx.lineTo(64,-37);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle="#172039";ctx.beginPath();ctx.roundRect(-50,-10,100,33,10);ctx.fill();ctx.fillStyle=boss.open>0?"#fff0a5":"#ff4b57";ctx.shadowColor=ctx.fillStyle;ctx.shadowBlur=23+pulse*10;ctx.beginPath();ctx.ellipse(0,7,35,10,0,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;
+    ctx.fillStyle=boss.open>0?"#fff2a8":"#ff713e";ctx.shadowColor="#ff8a45";ctx.shadowBlur=boss.open>0?32:12;ctx.beginPath();ctx.arc(0,100,27,0,Math.PI*2);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle="#fff0bd";ctx.lineWidth=4;ctx.beginPath();ctx.arc(0,100,17+pulse*4,0,Math.PI*2);ctx.stroke();ctx.restore();
+    // Firecracker wave traveling toward the player.
+    if(boss.wave){ctx.save();ctx.shadowColor="#ff6b42";ctx.shadowBlur=26;ctx.fillStyle="#ff9a4f";ctx.beginPath();ctx.ellipse(boss.wave.x,ground-13,37,15,0,0,Math.PI*2);ctx.fill();ctx.strokeStyle="#fff1a6";ctx.lineWidth=3;ctx.stroke();ctx.restore();}
+    const px=player.x-cam;if(heroImg.complete&&heroImg.naturalWidth)ctx.drawImage(heroImg,px,player.y,player.w,player.h);else{ctx.fillStyle="#c98b65";ctx.fillRect(px+22,player.y,42,40);ctx.fillStyle="#171923";ctx.fillRect(px+10,player.y+38,62,58);}
+    for(const p of particles){ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle="#ffe8a6";ctx.beginPath();ctx.arc(p.x,p.y,3,0,Math.PI*2);ctx.fill();}ctx.globalAlpha=1;
+    // Boss health and clear touch instructions.
+    ctx.fillStyle="#071126e8";ctx.beginPath();ctx.roundRect(W/2-225,14,450,68,15);ctx.fill();ctx.strokeStyle="#ffffff55";ctx.stroke();ctx.fillStyle="#fff";ctx.textAlign="center";ctx.font="900 19px system-ui";ctx.fillText("ПЕТАРДНЫЙ КОРОЛЬ",W/2,39);
+    for(let i=0;i<3;i++){ctx.fillStyle=i<boss.hp?"#ff665c":"#514b62";ctx.beginPath();ctx.roundRect(W/2-174+i*118,53,108,13,6);ctx.fill();}
+    ctx.font="800 17px system-ui";ctx.fillStyle="#ffe6aa";ctx.fillText(boss.open>0?"СЕЙЧАС! ПРЫГАЙ НА БОССА!":"ПЕРЕПРЫГНИ ОГНЕННУЮ ВОЛНУ",W/2,H-22);
+    ctx.textAlign="left";ctx.font="700 15px system-ui";ctx.fillStyle="#fff";ctx.fillText("Нажимай в любой области экрана для прыжка",20,H-54);
+    if(flash>0){ctx.fillStyle="rgba(255,100,70,"+(flash*.45)+")";ctx.fillRect(0,0,W,H);}
+    if(ended){ctx.fillStyle="#040817d9";ctx.fillRect(0,0,W,H);ctx.textAlign="center";ctx.fillStyle="#fff";ctx.font="900 39px system-ui";ctx.fillText("БОСС ПОБЕДИЛ ТЕБЯ",W/2,210);ctx.font="700 19px system-ui";ctx.fillStyle="#ffd18a";ctx.fillText("Перепрыгивай огненные волны и бей в открытое ядро",W/2,250);ctx.fillStyle="#f4b83f";ctx.strokeStyle="#fff0bf";ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(W/2-120,H/2+76,240,58,15);ctx.fill();ctx.stroke();ctx.fillStyle="#34200b";ctx.font="900 21px system-ui";ctx.fillText("ЗАНОВО",W/2,H/2+112);}
+    ctx.restore();
+  };
 })();
 </script>
 </body></html>
