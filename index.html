@@ -176,42 +176,177 @@ let last=0;function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;update(
 
 </script>
 <script>
-// STUDIO_POLISH_V1 — visual and audio polish layer. Keeps the original game logic intact.
+// STUDIO_POLISH_V2 — cohesive art direction, responsive UI, feedback and input fixes.
 (() => {
-  const baseDraw=draw,baseJump=jump,baseCoin=coinSound,baseHurt=hurtSound,baseStomp=stompSound;
+  const originalDraw=draw, originalUpdate=update;
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-  let polishClock=0;
-  const dust=Array.from({length:34},(_,i)=>({x:(i*173+47)%W,y:(i*97+31)%H,r:1+(i%3)*.55,s:.12+(i%5)*.045,a:.12+(i%4)*.045}));
   const rounded=(x,y,w,h,r)=>{ctx.beginPath();ctx.roundRect(x,y,w,h,r)};
-  function panel(x,y,w,h,r=14){ctx.save();ctx.shadowColor="#07101f88";ctx.shadowBlur=20;ctx.shadowOffsetY=7;const g=ctx.createLinearGradient(x,y,x,y+h);g.addColorStop(0,"#172a43ed");g.addColorStop(1,"#091729ed");ctx.fillStyle=g;ctx.strokeStyle="#ffffff35";ctx.lineWidth=1.5;rounded(x,y,w,h,r);ctx.fill();ctx.stroke();ctx.restore();}
-  function textGlow(txt,x,y,size,color="#fff"){ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="800 "+size+"px system-ui,Segoe UI,sans-serif";ctx.shadowColor=color;ctx.shadowBlur=13;ctx.fillStyle=color;ctx.fillText(txt,x,y);ctx.restore();}
+  let clock=0, shake=0, shakeX=0, shakeY=0, lastScore=score, lastStumbles=stumbles;
+  const particles=[];
+  const dust=Array.from({length:42},(_,i)=>({x:(i*173+47)%W,y:(i*97+31)%H,r:.7+(i%3)*.55,s:.16+(i%5)*.05,a:.10+(i%4)*.035}));
+  function panel(x,y,w,h,r=16){
+    ctx.save();ctx.shadowColor="#07101f66";ctx.shadowBlur=18;ctx.shadowOffsetY=6;
+    const g=ctx.createLinearGradient(x,y,x,y+h);g.addColorStop(0,"#172a43f2");g.addColorStop(1,"#08182bf2");
+    ctx.fillStyle=g;ctx.strokeStyle="#ffffff42";ctx.lineWidth=1.5;rounded(x,y,w,h,r);ctx.fill();ctx.stroke();ctx.restore();
+  }
+  function label(t,x,y,size,color="#fff",weight=800){
+    ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.font=weight+" "+size+"px system-ui,Segoe UI,sans-serif";ctx.fillStyle=color;ctx.fillText(t,x,y);ctx.restore();
+  }
+  function drawBg(){
+    const sky=ctx.createLinearGradient(0,0,0,H);sky.addColorStop(0,"#2476c7");sky.addColorStop(.52,"#78c8ed");sky.addColorStop(1,"#f5d6a1");ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+    const sun=ctx.createRadialGradient(755,104,8,755,104,112);sun.addColorStop(0,"#fff6cecc");sun.addColorStop(.32,"#ffe9a566");sun.addColorStop(1,"#ffe9a500");ctx.fillStyle=sun;ctx.fillRect(625,0,260,225);
+    // Далёкие холмы и мягкая многослойная параллакс-перспектива.
+    for(let layer=0;layer<3;layer++){
+      const y=280+layer*48, speed=.10+layer*.09, amp=34+layer*12;
+      ctx.beginPath();ctx.moveTo(0,H);
+      for(let x=0;x<=W+20;x+=20){const wx=x+cam*speed;const yy=y+Math.sin(wx*.003+layer*1.8)*amp+Math.sin(wx*.008+layer)*10;ctx.lineTo(x,yy);}
+      ctx.lineTo(W,H);ctx.closePath();ctx.fillStyle=["#8bbd91","#5d9d70","#397b58"][layer];ctx.fill();
+    }
+    // Облака с тонким светлым краем.
+    for(let i=0;i<7;i++){
+      const x=((i*217-cam*.18+clock*(5+i%3))%(W+260)+W+260)%(W+260)-120;
+      const y=82+(i%3)*44, s=.72+(i%3)*.13;
+      ctx.save();ctx.globalAlpha=.62;ctx.fillStyle="#fff";ctx.beginPath();ctx.ellipse(x,y,38*s,14*s,0,0,Math.PI*2);ctx.ellipse(x+24*s,y-9*s,27*s,18*s,0,0,Math.PI*2);ctx.ellipse(x+48*s,y,36*s,13*s,0,0,Math.PI*2);ctx.fill();ctx.restore();
+    }
+    // Силуэты деревьев на дальнем плане.
+    for(let i=-1;i<9;i++){
+      const x=((i*155-cam*.34)%(W+220)+W+220)%(W+220)-80, y=344+(i%2)*15, r=26+(i%3)*7;
+      ctx.fillStyle="#285f4d99";ctx.fillRect(x-4,y-2,8,35);
+      ctx.fillStyle="#2e765b";ctx.beginPath();ctx.arc(x,y-17,r,0,Math.PI*2);ctx.arc(x-r*.55,y-5,r*.68,0,Math.PI*2);ctx.arc(x+r*.55,y-6,r*.72,0,Math.PI*2);ctx.fill();
+    }
+  }
+  function drawWorld(){
+    const dirt=ctx.createLinearGradient(0,ground,0,H);dirt.addColorStop(0,"#9b633f");dirt.addColorStop(.18,"#805038");dirt.addColorStop(1,"#4c3028");ctx.fillStyle=dirt;ctx.fillRect(0,ground,W,H-ground);
+    ctx.fillStyle="#4cbd67";ctx.fillRect(0,ground,W,13);ctx.fillStyle="#a4e47a";ctx.fillRect(0,ground,W,3);ctx.fillStyle="#247d4b";ctx.fillRect(0,ground+13,W,7);
+    for(let x=-((cam*.9)%64);x<W;x+=64){
+      ctx.fillStyle="#c18a5a";ctx.globalAlpha=.48;ctx.fillRect(x,ground+33,30,4);ctx.fillRect(x+34,ground+62,20,4);ctx.globalAlpha=1;
+      ctx.strokeStyle="#c5e89a";ctx.lineWidth=1;ctx.beginPath();ctx.moveTo(x+8,ground+3);ctx.lineTo(x+5,ground-5);ctx.moveTo(x+14,ground+4);ctx.lineTo(x+18,ground-4);ctx.stroke();
+      if(((x+cam)/64|0)%3===0){ctx.fillStyle="#f7d47a";ctx.beginPath();ctx.arc(x+42,ground-2,2,0,Math.PI*2);ctx.fill();}
+    }
+    // Редкие кусты по краям маршрута.
+    for(let i=Math.floor(cam/560)-1;i<Math.floor((cam+W)/560)+2;i++){
+      const wx=360+i*560,x=wx-cam;if(x>-100&&x<W+80){
+        ctx.fillStyle="#235c3e";ctx.beginPath();ctx.ellipse(x+30,ground-8,48,20,0,Math.PI,0);ctx.fill();
+        ctx.fillStyle="#47a85d";ctx.beginPath();ctx.arc(x+18,ground-20,18,0,Math.PI*2);ctx.arc(x+42,ground-24,21,0,Math.PI*2);ctx.fill();
+      }
+    }
+  }
+  function drawObstacles(){
+    for(const o of obstacles){const x=o.x-cam;if(x<-60||x>W+60)continue;const y=ground-o.h;
+      ctx.save();ctx.shadowColor="#182b27aa";ctx.shadowBlur=8;ctx.shadowOffsetY=4;
+      const g=ctx.createLinearGradient(x,y,x+o.w,y+o.h);g.addColorStop(0,"#d58b58");g.addColorStop(1,"#85452f");
+      ctx.fillStyle=g;rounded(x,y,o.w,o.h,4);ctx.fill();ctx.shadowBlur=0;ctx.strokeStyle="#f3b17b";ctx.lineWidth=2;ctx.stroke();
+      ctx.strokeStyle="#713c2b";ctx.lineWidth=2;ctx.beginPath();ctx.moveTo(x+1,y+10);ctx.lineTo(x+o.w-1,y+10);ctx.moveTo(x+o.w*.48,y+10);ctx.lineTo(x+o.w*.48,y+o.h);ctx.moveTo(x+o.w*.25,y+20);ctx.lineTo(x+o.w-1,y+20);ctx.stroke();
+      ctx.restore();
+    }
+  }
+  function drawFirecrackers(){
+    for(const q of firecrackers)if(!q.got){const x=q.x-cam;if(x<-42||x>W+42)continue;
+      const bob=Math.sin(elapsed*4.4+q.x)*3, y=q.y+bob, pulse=.5+.5*Math.sin(clock*5+q.x);
+      ctx.save();const glow=ctx.createRadialGradient(x,y,2,x,y,37+pulse*8);glow.addColorStop(0,"#ffe7a877");glow.addColorStop(.42,"#ffc34b30");glow.addColorStop(1,"#ffc34b00");ctx.fillStyle=glow;ctx.beginPath();ctx.arc(x,y,45,0,Math.PI*2);ctx.fill();
+      if(firecrackerImg.complete&&firecrackerImg.naturalWidth){ctx.drawImage(firecrackerImg,Math.round(x-25),Math.round(y-27),50,54);}
+      else {ctx.fillStyle="#d8322e";rounded(x-10,y-19,20,38,5);ctx.fill();ctx.strokeStyle="#fff0cf";ctx.stroke();}
+      ctx.strokeStyle="#fff2b0";ctx.lineWidth=2;ctx.globalAlpha=.55+pulse*.4;ctx.beginPath();ctx.moveTo(x+7,y-20);ctx.quadraticCurveTo(x+17,y-31,x+12,y-37);ctx.stroke();
+      ctx.fillStyle="#fff0a0";ctx.beginPath();ctx.arc(x+12,y-37,2+pulse*2,0,Math.PI*2);ctx.fill();ctx.restore();
+    }
+  }
+  function drawPlayer(){
+    const x=player.x-cam, airborne=!player.on, run=started&&!ended&&!finale?Math.sin(elapsed*17):0;
+    const squash=airborne?1.035:1+Math.abs(run)*.018, lift=airborne?0:Math.abs(run)*2;
+    ctx.save();ctx.globalAlpha=.23;ctx.fillStyle="#172c28";ctx.beginPath();ctx.ellipse(x+player.w/2,ground+3,30+(airborne?10:0),7,0,0,Math.PI*2);ctx.fill();ctx.restore();
+    ctx.save();ctx.translate(x+player.w/2,player.y+player.h);ctx.rotate(airborne?clamp(player.vy*.012,-.13,.13):run*.018);ctx.scale(player.face<0?-1:1,squash);ctx.translate(-player.w/2,-player.h+lift);
+    if(heroImg.complete&&heroImg.naturalWidth)ctx.drawImage(heroImg,0,0,player.w,player.h);
+    else {rect(22,0,42,40,"#c98b65");rect(10,38,62,58,"#171923");rect(6,88,26,20,"#eee");rect(52,88,26,20,"#eee");}
+    ctx.restore();
+  }
+  function drawChaser(){
+    const cw=116,ch=146,x=Math.max(112,Math.min(W-cw-8,chaserX-cam)),y=ground-ch;
+    ctx.save();ctx.globalAlpha=.22;ctx.fillStyle="#172c28";ctx.beginPath();ctx.ellipse(x+cw/2,ground+2,42,8,0,0,Math.PI*2);ctx.fill();ctx.restore();
+    const im=chaserImgs[0];ctx.save();ctx.translate(x+cw/2,y+ch);ctx.rotate(Math.sin(elapsed*7)*.018);ctx.translate(-cw/2,-ch);
+    if(im.complete&&im.naturalWidth)ctx.drawImage(im,0,0,im.naturalWidth,im.naturalHeight,-6,0,cw,ch);
+    else {rect(32,6,76,48,"#f07822");rect(18,52,112,86,"#171923");rect(26,136,40,10,"#252b3b");rect(84,136,40,10,"#252b3b");}
+    ctx.restore();
+    const phrase="ГДЕ МОЯ ПЕТАРДА?!";ctx.save();ctx.font="800 14px system-ui";const bw=Math.min(W-24,ctx.measureText(phrase).width+26),bx=clamp(x+cw/2-bw/2,12,W-12-bw),by=Math.max(12,y-57);
+    ctx.shadowColor="#07132666";ctx.shadowBlur=10;ctx.fillStyle="#fff";ctx.strokeStyle="#26364b";ctx.lineWidth=2.5;rounded(bx,by,bw,36,11);ctx.fill();ctx.stroke();ctx.shadowBlur=0;
+    ctx.fillStyle="#182437";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(phrase,bx+bw/2,by+18);ctx.restore();
+  }
   function drawStartScreen(){
-    drawBg();drawWorld();drawPlayer();
-    const shade=ctx.createLinearGradient(0,0,0,H);shade.addColorStop(0,"#07132655");shade.addColorStop(1,"#071326c9");ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
-    panel(205,92,550,350,24);
-    ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#ffcb55";ctx.font="900 15px system-ui";ctx.letterSpacing="4px";ctx.fillText("АРКАДНОЕ ПРИКЛЮЧЕНИЕ",W/2,139);ctx.letterSpacing="0px";ctx.shadowColor="#ff9d32";ctx.shadowBlur=22;ctx.fillStyle="#fff";ctx.font="900 43px system-ui";ctx.fillText("ГДЕ МОЯ ПЕТАРДА?",W/2,198);ctx.restore();
-    ctx.save();ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillStyle="#d8e5f5";ctx.font="17px system-ui";ctx.fillText("Собери 100 петард и не дай себя поймать",W/2,244);ctx.restore();
-    const pulse=1+Math.sin(polishClock*3)*.025;ctx.save();ctx.translate(W/2,333);ctx.scale(pulse,pulse);const b=ctx.createLinearGradient(0,-34,0,34);b.addColorStop(0,"#ffe28a");b.addColorStop(1,"#f5a623");ctx.shadowColor="#ffb52e";ctx.shadowBlur=24;ctx.fillStyle=b;ctx.strokeStyle="#fff3c5";ctx.lineWidth=2;rounded(-112,-34,224,68,17);ctx.fill();ctx.stroke();ctx.shadowBlur=0;ctx.fillStyle="#35200b";ctx.font="900 27px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("НАЧАТЬ ИГРУ",0,1);ctx.restore();
-    ctx.save();ctx.textAlign="center";ctx.fillStyle="#9fb3cb";ctx.font="13px system-ui";ctx.fillText("ПРОБЕЛ / ↑ — ПРЫЖОК     •     A / D — ДВИЖЕНИЕ",W/2,399);ctx.restore();textGlow("ЗВУК И МУЗЫКА ВКЛЮЧАЮТСЯ ПОСЛЕ СТАРТА",W/2,422,10,"#a9bfd8");
+    drawBg();drawWorld();drawChaser();drawPlayer();
+    const shade=ctx.createLinearGradient(0,0,0,H);shade.addColorStop(0,"#07132644");shade.addColorStop(1,"#071326bd");ctx.fillStyle=shade;ctx.fillRect(0,0,W,H);
+    panel(150,75,660,390,25);
+    label("НЕБОЛЬШОЕ БОЛЬШОЕ ПРИКЛЮЧЕНИЕ",W/2,122,13,"#f7ca73",800);
+    ctx.save();ctx.shadowColor="#f7a93b";ctx.shadowBlur=18;label("ГДЕ МОЯ ПЕТАРДА?",W/2,190,43,"#fff",950);ctx.restore();
+    label("Собери 100 петард. Не дай рыжему тебя догнать.",W/2,237,17,"#d8e7f6",500);
+    // Button geometry intentionally matches the pointer hit area below.
+    ctx.save();const pulse=1+Math.sin(clock*3)*.018;ctx.translate(W/2,294);ctx.scale(pulse,pulse);const g=ctx.createLinearGradient(0,-34,0,34);g.addColorStop(0,"#ffe79c");g.addColorStop(1,"#ed9e24");ctx.shadowColor="#ffb52e";ctx.shadowBlur=24;ctx.fillStyle=g;ctx.strokeStyle="#fff4ca";ctx.lineWidth=2;rounded(-112,-34,224,68,17);ctx.fill();ctx.stroke();ctx.shadowBlur=0;label("НАЧАТЬ ИГРУ",0,1,25,"#34200b",900);ctx.restore();
+    label("ПРЫЖОК — ПРОБЕЛ / ↑ / КАСАНИЕ",W/2,374,13,"#c1d2e5",700);
+    label("ДВИЖЕНИЕ — A / D ИЛИ КРАЯ ЭКРАНА",W/2,402,12,"#91a9c4",600);
   }
   function drawCanvasHud(){
-    const y=15,h=48,pad=16;ctx.save();ctx.font="700 17px system-ui";ctx.textBaseline="middle";
-    const left="ОШИБКИ  "+stumbles+"/3",right="ПЕТАРДЫ  "+score+"/100",lw=ctx.measureText(left).width+pad*2,rw=ctx.measureText(right).width+pad*2;
-    panel(16,y,lw,h,13);panel(W-16-rw,y,rw,h,13);ctx.fillStyle="#f6c45d";ctx.textAlign="left";ctx.fillText(left,16+pad,y+h/2);ctx.fillStyle="#fff";ctx.textAlign="right";ctx.fillText(right,W-16-pad,y+h/2);
-    const barW=150,bx=W/2-barW/2,by=28;ctx.fillStyle="#ffffff28";rounded(bx,by,barW,10,5);ctx.fill();const fill=ctx.createLinearGradient(bx,0,bx+barW,0);fill.addColorStop(0,"#f6a623");fill.addColorStop(1,"#ffe58a");ctx.fillStyle=fill;rounded(bx,by,barW*clamp(score/100,0,1),10,5);ctx.fill();ctx.restore();
+    ctx.save();ctx.font="750 16px system-ui";ctx.textBaseline="middle";
+    const left="ОШИБКИ  "+stumbles+"/3",right="ПЕТАРДЫ  "+score+"/100",pad=15,h=46;
+    const lw=ctx.measureText(left).width+pad*2,rw=ctx.measureText(right).width+pad*2;
+    panel(14,14,lw,h,13);panel(W-14-rw,14,rw,h,13);
+    ctx.fillStyle=stumbles>=2?"#ff9b8b":"#ffd47a";ctx.textAlign="left";ctx.fillText(left,29,37);
+    ctx.fillStyle="#fff";ctx.textAlign="right";ctx.fillText(right,W-29,37);
+    const bw=168,bx=W/2-bw/2,by=30;ctx.fillStyle="#ffffff35";rounded(bx,by,bw,9,5);ctx.fill();const g=ctx.createLinearGradient(bx,0,bx+bw,0);g.addColorStop(0,"#f2a52d");g.addColorStop(1,"#ffe18a");ctx.fillStyle=g;if(score>0){rounded(bx,by,bw*clamp(score/100,0,1),9,5);ctx.fill();}
+    ctx.restore();
   }
-  function drawRestartButton(){panel(W/2-145,H/2+91,290,82,18);const g=ctx.createLinearGradient(0,H/2+96,0,H/2+166);g.addColorStop(0,"#ffe18a");g.addColorStop(1,"#efa21d");ctx.save();ctx.fillStyle=g;ctx.strokeStyle="#fff2c7";ctx.lineWidth=2;rounded(W/2-115,H/2+102,230,60,14);ctx.fill();ctx.stroke();ctx.fillStyle="#39240a";ctx.font="900 25px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("ИГРАТЬ СНОВА",W/2,H/2+132);ctx.restore();}
-  function overlay(){
-    polishClock+=1/60;ctx.save();for(const p of dust){p.y-=p.s;if(p.y<70)p.y=H-8;const x=(p.x+Math.sin(polishClock*.6+p.y*.02)*9)%W;ctx.globalAlpha=p.a;ctx.fillStyle="#fff3cf";ctx.beginPath();ctx.arc(x,p.y,p.r,0,Math.PI*2);ctx.fill();}ctx.restore();
-    if(started&&!finale&&!ended){ctx.save();for(const q of firecrackers){if(q.got)continue;const x=q.x-cam;if(x< -35||x>W+35)continue;const pulse=.5+.5*Math.sin(polishClock*5+q.x),rad=15+pulse*5;const g=ctx.createRadialGradient(x,q.y,1,x,q.y,rad);g.addColorStop(0,"#ffd66b55");g.addColorStop(1,"#ffd66b00");ctx.fillStyle=g;ctx.beginPath();ctx.arc(x,q.y,rad,0,Math.PI*2);ctx.fill();if(pulse>.82){ctx.strokeStyle="#fff2b8aa";ctx.lineWidth=1.5;ctx.beginPath();ctx.moveTo(x-8,q.y);ctx.lineTo(x+8,q.y);ctx.moveTo(x,q.y-8);ctx.lineTo(x,q.y+8);ctx.stroke();}}const px=player.x-cam+player.w/2,py=player.y+player.h*.56;const aura=ctx.createRadialGradient(px,py,4,px,py,66);aura.addColorStop(0,"#ffcf5a13");aura.addColorStop(1,"#ffcf5a00");ctx.fillStyle=aura;ctx.beginPath();ctx.arc(px,py,66,0,Math.PI*2);ctx.fill();ctx.restore();}
-    const v=ctx.createRadialGradient(W/2,H*.48,H*.22,W/2,H*.48,H*.82);v.addColorStop(0,"#07132600");v.addColorStop(.78,"#07132608");v.addColorStop(1,"#07132655");ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
+  function drawRestartButton(){
+    panel(W/2-180,H/2+52,360,130,22);
+    const g=ctx.createLinearGradient(0,H/2+68,0,H/2+128);g.addColorStop(0,"#ffe79c");g.addColorStop(1,"#ed9e24");
+    ctx.save();ctx.fillStyle=g;ctx.strokeStyle="#fff4ca";ctx.lineWidth=2;rounded(W/2-120,H/2+76,240,58,15);ctx.fill();ctx.stroke();label("ИГРАТЬ СНОВА",W/2,H/2+105,22,"#34200b",900);ctx.restore();
   }
-  draw=function(){baseDraw();overlay();};
-  jump=function(){if(player&&player.on){baseJump();if(soundEnabled){tone(310,.11,"triangle",.075,260);tone(620,.08,"sine",.025,180);}}};
-  coinSound=function(){baseCoin();if(soundEnabled){tone(1480,.09,"sine",.035,420);setTimeout(()=>tone(1760,.12,"triangle",.025),65);}};
-  hurtSound=function(){baseHurt();if(soundEnabled){tone(115,.19,"triangle",.08,-55);tone(420,.08,"sawtooth",.025,-180);}};
-  stompSound=function(){baseStomp();if(soundEnabled)tone(72,.22,"sine",.09,-35);};
-  playMusicNote=function(){if(!soundEnabled||!audioCtx)return;const seq=[392,494,587,494,440,523,659,523,392,494,587,784,659,587,494,440],i=musicStep%seq.length,n=seq[i],now=audioCtx.currentTime;const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type="triangle";o.frequency.setValueAtTime(n,now);g.gain.setValueAtTime(.001,now);g.gain.linearRampToValueAtTime(.026,now+.025);g.gain.exponentialRampToValueAtTime(.001,now+.19);o.connect(g);g.connect(masterGain);o.start(now);o.stop(now+.21);if(i%4===0){const b=audioCtx.createOscillator(),bg=audioCtx.createGain();b.type="sine";b.frequency.value=n/2;bg.gain.setValueAtTime(.001,now);bg.gain.linearRampToValueAtTime(.018,now+.03);bg.gain.exponentialRampToValueAtTime(.001,now+.32);b.connect(bg);bg.connect(masterGain);b.start(now);b.stop(now+.34);}musicStep++;};
+  // Capture start/restart taps before the legacy handler so the visible button is the real button.
+  c.addEventListener("pointerdown",e=>{
+    if(!started){const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
+      if(x>W/2-150&&x<W/2+150&&y>250&&y<340){e.preventDefault();e.stopImmediatePropagation();started=true;audioReady();}
+    }else if(ended){const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
+      if(x>W/2-150&&x<W/2+150&&y>H/2+65&&y<H/2+150){e.preventDefault();e.stopImmediatePropagation();reset();}}
+  },true);
+  window.addEventListener("keydown",e=>{if(ended&&(e.key==="Enter"||e.code==="Space")){reset();e.preventDefault();}},true);
+  // Add immediate feedback without changing collision or progression rules.
+  update=function(dt){
+    originalUpdate(dt);
+    if(score>lastScore){const x=player.x-cam+player.w/2,y=player.y+player.h*.35;for(let i=0;i<18;i++){const a=i/18*Math.PI*2,v=1.4+(i%4)*.8;particles.push({x,y,vx:Math.cos(a)*v,vy:Math.sin(a)*v-1.2,life:.55,max:.55,size:2+i%3,color:i%3===0?"#fff4bd":i%3===1?"#ffcb55":"#ff704e"});}lastScore=score;}
+    if(stumbles>lastStumbles){shake=11;lastStumbles=stumbles;}
+    for(let i=particles.length-1;i>=0;i--){const p=particles[i];p.x+=p.vx;p.y+=p.vy;p.vy+=.07;p.life-=dt;if(p.life<=0)particles.splice(i,1);}
+    shake=Math.max(0,shake-dt*35);
+  };
+  draw=function(){
+    clock+=1/60;
+    if(shake>0){shakeX=(Math.random()-.5)*shake;shakeY=(Math.random()-.5)*shake*.55;}else shakeX=shakeY=0;
+    ctx.save();ctx.translate(shakeX,shakeY);originalDraw();ctx.restore();
+    // Floating motes and collectible burst.
+    ctx.save();for(const p of dust){p.y-=p.s;if(p.y<70)p.y=H-8;ctx.globalAlpha=p.a;ctx.fillStyle="#fff5d9";ctx.beginPath();ctx.arc((p.x+Math.sin(clock*.7+p.y*.02)*8)%W,p.y,p.r,0,Math.PI*2);ctx.fill();}
+    for(const p of particles){ctx.globalAlpha=clamp(p.life/p.max,0,1);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x-cam,p.y,p.size,0,Math.PI*2);ctx.fill();}
+    ctx.restore();
+    if(started&&!ended&&!finale){
+      // Mobile touch affordances are subtle and live in the same zones as the controls.
+      ctx.save();ctx.globalAlpha=.34;
+      for(const [x,t] of [[66,"‹"],[W-66,"›"],[W/2,"↑"]]){
+        ctx.fillStyle="#071a2d";ctx.strokeStyle="#ffffff99";ctx.lineWidth=2;ctx.beginPath();ctx.arc(x,H-58,t==="↑"?31:27,0,Math.PI*2);ctx.fill();ctx.stroke();
+        ctx.fillStyle="#fff";ctx.font="800 30px system-ui";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText(t,x,H-59);
+      }
+      ctx.restore();
+    }
+  };
+  // Warmer, layered arcade sound; short envelopes avoid clicks and excessive volume.
+  const oldJump=jump,oldCoin=coinSound,oldHurt=hurtSound,oldStomp=stompSound;
+  jump=function(){if(player&&player.on){oldJump();if(soundEnabled){tone(330,.10,"triangle",.045,220);tone(660,.07,"sine",.018,120);}}};
+  coinSound=function(){oldCoin();if(soundEnabled){tone(1480,.08,"sine",.025,360);tone(1760,.11,"triangle",.018,220);}};
+  hurtSound=function(){oldHurt();if(soundEnabled){tone(105,.18,"triangle",.055,-45);tone(390,.07,"sine",.018,-120);}};
+  stompSound=function(){oldStomp();if(soundEnabled)tone(68,.20,"sine",.06,-28);};
+  playMusicNote=function(){
+    if(!soundEnabled||!audioCtx||!masterGain)return;
+    const seq=[392,494,587,494,440,523,659,523,392,494,587,784,659,587,494,440],i=musicStep%seq.length,n=seq[i],now=audioCtx.currentTime;
+    const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type="triangle";o.frequency.setValueAtTime(n,now);
+    g.gain.setValueAtTime(.001,now);g.gain.linearRampToValueAtTime(.022,now+.025);g.gain.exponentialRampToValueAtTime(.001,now+.18);o.connect(g);g.connect(masterGain);o.start(now);o.stop(now+.2);
+    if(i%4===0){const b=audioCtx.createOscillator(),bg=audioCtx.createGain();b.type="sine";b.frequency.value=n/2;bg.gain.setValueAtTime(.001,now);bg.gain.linearRampToValueAtTime(.012,now+.03);bg.gain.exponentialRampToValueAtTime(.001,now+.27);b.connect(bg);bg.connect(masterGain);b.start(now);b.stop(now+.29);}
+    musicStep++;
+  };
+  // Keep the existing sound API, but avoid overly loud retro mix.
+  if(masterGain)masterGain.gain.value=.12;
 })();
 </script>
 </body></html>
