@@ -304,9 +304,11 @@ let last=0;function loop(t){let dt=Math.min((t-last)/1000||0,.04);last=t;update(
   // Capture start/restart taps before the legacy handler so the visible button is the real button.
   c.addEventListener("pointerdown",e=>{
     if(!started){const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
-      if(x>W/2-150&&x<W/2+150&&y>250&&y<340){e.preventDefault();e.stopImmediatePropagation();started=true;audioReady();}
+      e.preventDefault();e.stopImmediatePropagation();
+      if(x>W/2-150&&x<W/2+150&&y>250&&y<340){started=true;audioReady();}
     }else if(ended){const r=c.getBoundingClientRect(),x=(e.clientX-r.left)/r.width*W,y=(e.clientY-r.top)/r.height*H;
-      if(x>W/2-150&&x<W/2+150&&y>H/2+65&&y<H/2+150){e.preventDefault();e.stopImmediatePropagation();reset();}}
+      e.preventDefault();e.stopImmediatePropagation();
+      if(x>W/2-150&&x<W/2+150&&y>H/2+65&&y<H/2+150)reset();}
   },true);
   window.addEventListener("keydown",e=>{if(ended&&(e.key==="Enter"||e.code==="Space")){reset();e.preventDefault();}},true);
   // Add immediate feedback without changing collision or progression rules.
