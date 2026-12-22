@@ -4,6 +4,7 @@ on:
   push:
     paths:
       - 'proportion-calculator.html'
+      - 'app-icon.png.b64'
       - '.github/workflows/proportion-calculator-apk.yml'
   workflow_dispatch:
 
@@ -28,8 +29,9 @@ jobs:
 
       - name: Create minimal native WebView app
         run: |
-          mkdir -p app/src/main/java/com/example/proportioncalculator app/src/main/assets
+          mkdir -p app/src/main/java/com/example/proportioncalculator app/src/main/assets app/src/main/res/drawable
           cp proportion-calculator.html app/src/main/assets/index.html
+          base64 -d app-icon.png.b64 > app/src/main/res/drawable/icon.png
           cat > settings.gradle <<'EOF'
           pluginManagement {
               repositories { google(); mavenCentral(); gradlePluginPortal() }
@@ -89,6 +91,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <application
                   android:label="Пропорции"
+                  android:icon="@drawable/icon"
                   android:theme="@android:style/Theme.Material.Light.NoActionBar">
                   <activity
                       android:name=".MainActivity"
