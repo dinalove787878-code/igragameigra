@@ -125,6 +125,9 @@ jobs:
                   s.setSupportZoom(false);
                   web.setVerticalScrollBarEnabled(false);
                   web.setHorizontalScrollBarEnabled(false);
+                  // Consume long presses so Android WebView never opens the text-selection menu.
+                  web.setOnLongClickListener(v -> true);
+                  web.setLongClickable(true);
                   setContentView(web);
                   web.loadUrl("file:///android_asset/index.html");
               }
