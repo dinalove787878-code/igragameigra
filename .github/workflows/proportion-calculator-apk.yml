@@ -1,0 +1,81 @@
+name: Build Proportion Calculator APK
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+
+      - name: Create Capacitor Android project
+        run: |
+          mkdir -p www
+          cp proportion-calculator.html www/index.html
+          cat > package.json <<'EOF'
+          {
+            "name": "proportion-calculator",
+            "version": "1.0.0",
+            "private": true
+          }
+          EOF
+          npm install @capacitor/core @capacitor/android @capacitor/cli
+          cat > capacitor.config.json <<'EOF'
+          {
+            "appId": "com.example.proportioncalculator",
+            "appName": "Калькулятор пропорций",
+            "webDir": "www",
+            "bundledWebRuntime": false,
+            "backgroundColor": "#f3f6fb"
+          }
+          EOF
+          npx cap add android
+          npx cap sync android
+
+      - name: Configure portrait orientation
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          tree = ET.parse(manifest)
+          activity = tree.getroot().find(".//activity")
+          if activity is None:
+              raise SystemExit("Main activity not found")
+          activity.set("{http://schemas.android.com/apk/res/android}screenOrientation", "portrait")
+          tree.write(manifest, encoding="utf-8", xml_declaration=True)
+          PY
+
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: proportion-calculator-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+          retention-days: 30
