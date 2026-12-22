@@ -1,6 +1,10 @@
-name: Build Proportion Calculator APK
+name: Build Proportion Calculator APK (minimal WebView)
 
 on:
+  push:
+    paths:
+      - 'proportion-calculator.html'
+      - '.github/workflows/proportion-calculator-apk.yml'
   workflow_dispatch:
 
 permissions:
@@ -10,72 +14,132 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 21
-
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
         with:
-          packages: platform-tools
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
 
-      - name: Create Capacitor Android project
+      - name: Create minimal native WebView app
         run: |
-          mkdir -p www
-          cp proportion-calculator.html www/index.html
-          cat > package.json <<'EOF'
-          {
-            "name": "proportion-calculator",
-            "version": "1.0.0",
-            "private": true
+          mkdir -p app/src/main/java/com/example/proportioncalculator app/src/main/assets
+          cp proportion-calculator.html app/src/main/assets/index.html
+          cat > settings.gradle <<'EOF'
+          pluginManagement {
+              repositories { google(); mavenCentral(); gradlePluginPortal() }
+          }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories { google(); mavenCentral() }
+          }
+          rootProject.name = 'ProportionCalculator'
+          include ':app'
+          EOF
+          cat > build.gradle <<'EOF'
+          plugins {
+              id 'com.android.application' version '8.7.3' apply false
           }
           EOF
-          npm install @capacitor/core @capacitor/android @capacitor/cli
-          cat > capacitor.config.json <<'EOF'
-          {
-            "appId": "com.example.proportioncalculator",
-            "appName": "Калькулятор пропорций",
-            "webDir": "www",
-            "bundledWebRuntime": false,
-            "backgroundColor": "#f3f6fb"
+          cat > gradle.properties <<'EOF'
+          org.gradle.jvmargs=-Xmx2g -Dfile.encoding=UTF-8
+          android.useAndroidX=false
+          android.enableJetifier=false
+          android.nonTransitiveRClass=true
+          EOF
+          cat > app/build.gradle <<'EOF'
+          plugins { id 'com.android.application' }
+          android {
+              namespace 'com.example.proportioncalculator'
+              compileSdk 35
+              defaultConfig {
+                  applicationId 'com.example.proportioncalculator'
+                  minSdk 23
+                  targetSdk 28
+                  versionCode 1
+                  versionName '1.0'
+              }
+              buildTypes {
+                  release {
+                      minifyEnabled true
+                      shrinkResources true
+                      signingConfig signingConfigs.debug
+                      proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+                  }
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
           }
           EOF
-          npx cap add android
-          npx cap sync android
+          echo '-keep public class com.example.proportioncalculator.MainActivity { public <init>(); }' > app/proguard-rules.pro
+          cat > app/src/main/AndroidManifest.xml <<'EOF'
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <application
+                  android:label="Калькулятор пропорций"
+                  android:theme="@android:style/Theme.Material.Light.NoActionBar">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:screenOrientation="portrait">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+          cat > app/src/main/java/com/example/proportioncalculator/MainActivity.java <<'EOF'
+          package com.example.proportioncalculator;
 
-      - name: Configure portrait orientation
+          import android.app.Activity;
+          import android.os.Bundle;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+
+          public final class MainActivity extends Activity {
+              private WebView web;
+              @Override public void onCreate(Bundle state) {
+                  super.onCreate(state);
+                  web = new WebView(this);
+                  WebSettings s = web.getSettings();
+                  s.setJavaScriptEnabled(true);
+                  s.setDomStorageEnabled(false);
+                  s.setAllowFileAccess(true);
+                  s.setSupportZoom(false);
+                  web.setVerticalScrollBarEnabled(false);
+                  web.setHorizontalScrollBarEnabled(false);
+                  setContentView(web);
+                  web.loadUrl("file:///android_asset/index.html");
+              }
+              @Override public void onBackPressed() {
+                  if (web != null && web.canGoBack()) web.goBack();
+                  else super.onBackPressed();
+              }
+              @Override protected void onDestroy() {
+                  if (web != null) { web.destroy(); web = null; }
+                  super.onDestroy();
+              }
+          }
+          EOF
+
+      - name: Build optimized APK
         run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import xml.etree.ElementTree as ET
-          ET.register_namespace('android', 'http://schemas.android.com/apk/res/android')
-          manifest = Path("android/app/src/main/AndroidManifest.xml")
-          tree = ET.parse(manifest)
-          activity = tree.getroot().find(".//activity")
-          if activity is None:
-              raise SystemExit("Main activity not found")
-          activity.set("{http://schemas.android.com/apk/res/android}screenOrientation", "portrait")
-          tree.write(manifest, encoding="utf-8", xml_declaration=True)
-          PY
+          gradle --no-daemon assembleRelease
+          mkdir -p output
+          cp app/build/outputs/apk/release/app-release.apk output/proportion-calculator.apk
+          ls -lh output/proportion-calculator.apk
 
-      - name: Build debug APK
-        working-directory: android
-        run: ./gradlew assembleDebug --no-daemon
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
-          name: proportion-calculator-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          name: proportion-calculator-minimal-apk
+          path: output/proportion-calculator.apk
           if-no-files-found: error
           retention-days: 30
