@@ -12,7 +12,7 @@ main{width:min(100%,680px);margin:auto;padding:16px}
 .card{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:clamp(16px,4vw,24px);box-shadow:0 20px 60px #25365a12}
 .equation{display:grid;grid-template-columns:1fr auto 1fr;gap:14px;align-items:center}
 .fraction{display:grid;gap:10px;justify-items:stretch}
-input{width:100%;min-width:0;border:1.5px solid var(--line);border-radius:13px;padding:16px 12px;text-align:center;font-size:clamp(20px,4vw,27px);font-weight:650;color:var(--ink);outline:none;background:#fbfcff;transition:.18s;caret-color:transparent;cursor:pointer;user-select:text;-webkit-user-select:text}
+input{-webkit-touch-callout:none;touch-callout:none;width:100%;min-width:0;border:1.5px solid var(--line);border-radius:13px;padding:16px 12px;text-align:center;font-size:clamp(20px,4vw,27px);font-weight:650;color:var(--ink);outline:none;background:#fbfcff;transition:.18s;caret-color:transparent;cursor:pointer;user-select:text;-webkit-user-select:text}
 input::selection{background:#4263eb;color:#fff}
 input:focus{border-color:var(--accent);box-shadow:0 0 0 4px #4263eb18;background:white}
 input.unknown{border-color:#aab8ff;background:var(--soft);color:var(--accent)}
@@ -66,6 +66,7 @@ button:active{transform:scale(.98)}
   <button type="button" data-digit=",">,</button><button type="button" data-digit="0">0</button><button type="button" class="ok" id="equal2" aria-label="Вычислить">=</button>
 </div>
 <script>
+document.addEventListener('contextmenu',event=>event.preventDefault());
 const ids=['a','b','c','x'];
 const navigationIds=['a','c','b','x'];
 const fields=Object.fromEntries(ids.map(id=>[id,document.getElementById(id)]));
